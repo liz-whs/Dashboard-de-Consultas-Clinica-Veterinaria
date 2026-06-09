@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PibbleVet - Gestão Veterinária</title>
+    <link rel="stylesheet" href="static/style.css">
+</head>
+<body>
+
+    {% macro render_card(c) %}
+    <div class="appointment-card {% if c.cor_badge == 'pink' %}card-pink{% elif c.cor_badge == 'purple' %}card-purple{% elif c.cor_badge == 'blue' %}card-blue{% else %}card-yellow{% endif %}"
+        data-info="{{ c.animal.nome|lower if c.animal else '' }} {{ c.animal.raca|lower if c.animal else '' }} {{ c.tutor.nome|lower if c.tutor else '' }} {{ c.tipo|lower }} {{ c.sala|lower }}">
+        
+        <form action="/deletar_agendamento/{{ c.id }}" method="POST" class="delete-form" onsubmit="return confirm('Deseja cancelar este agendamento?');">
+            <button type="submit" class="btn-delete-card">✕</button>
+        </form>
+
+        <div class="card-content">
+            <span class="badge {% if c.cor_badge == 'pink' %}badge-pink{% elif c.cor_badge == 'purple' %}badge-purple{% elif c.cor_badge == 'blue' %}badge-blue{% else %}badge-yellow{% endif %}">
+                {{ c.tipo }}
+            </span>
+            <h4>
+                {{ c.animal.nome if c.animal else 'Animal Removido' }} 
+                <span class="tutor-name">({{ c.tutor.nome if c.tutor else 'Sem Tutor' }})</span>
+            </h4>
+            <p class="animal-details">
+                {% if c.animal %}{{ c.animal.raca or 'SRD' }} • {{ c.animal.peso or '--' }}{% else %}--{% endif %}
+            </p>
+            <p class="room-details">{{ c.sala }} ({{ c.veterinario.nome if c.veterinario else 'Sem Vet' }})</p>
+        </div>
+
+        <div class="card-footer">
+            <span class="card-time">{{ c.hora }}</span>
+        </div>
+    </div>
+    {% endmacro %}
+
+    <aside class="sidebar">
+        <div class="logo">
+            <span>PibbleVet</span>
+        </div>
+        <nav class="menu">
+            <p class="menu-title">Menu Principal</p>
+            <a href="/" class="menu-item active">Calendário</a>
+        </nav>
+    </aside>
+
+    <main class="main-content">
+        <header class="main-header">
+            <div class="search-container">
+                <input type="text" id="search-input" placeholder="Pesquise por animal, raça, tutor, tipo...">
+            </div>
+
+            <div class="action-buttons">
+                <button onclick="toggleModal('vetModal', true)" class="btn btn-secondary">+ Novo Vet</button>
+                <button onclick="toggleModal('tutorModal', true)" class="btn btn-secondary">+ Novo Cliente</button>
+                <button onclick="toggleModal('animalModal', true)" class="btn btn-secondary">+ Novo Paciente</button>
+                <button onclick="toggleModal('agendamentoModal', true)" class="btn btn-primary">+ Agendar Evento</button>
+            </div>
+        </header>
+
+        <section class="title-section">
+            <h1>Suas Consultas</h1>
+            <div class="date-picker-container">
+                <span>Ir para o dia:</span>
+                <input type="date" id="date-picker" value="{{ data_selecionada }}">
+            </div>
+        </section>
+
+        <div class="calendar-grid">
+            {% for dia in semana_dias %}
+            <div class="calendar-column {% if dia.iso == data_selecionada %}current-day-column{% endif %}">
+                <div class="column-header {% if dia.iso == data_selecionada %}column-header-active{% endif %}">
+                    <p>{{ dia.label }}</p>
+                </div>
+                <div class="column-body">
+                    {% for c in dias[dia.iso] %}
+                        {{ render_card(c) }}
+                    {% endfor %}
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </main>
+
+    <div id="vetModal" class="modal hidden">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>Gerenciar Veterinários</h3>
+                <button onclick="toggleModal('vetModal', false)" class="close-modal">✕</button>
+            </div>
+            <form action="/cadastrar_veterinario" method="POST" class="modal-form">
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Nome Completo</label>
+                        <input type="text" name="nome" required>
+                    </div>
+                    <div class="form-group">
+                        <label>CRMV</label>
+                        <input type="text" name="crmv" required>
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Especialidade</label>
+                        <input type="text" name="especialidade">
+                    </div>
+                    <div class="form-group">
+                        <label>Telefone</label>
+                        <input type="text" name="telefone">
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label>Horários Disponíveis (Separados por vírgula)</label>
+                    <input type="text" name="horarios" placeholder="Ex: 08:00, 09:30, 14:00">
+                </div>
+                <button type="submit" class="btn btn-submit">Salvar Veterinário</button>
+            </form>
+
+            <div class="modal-list-section">
+                <p class="list-title">Veterinários Cadastrados</p>
+                <div class="list-container">
+                    {% for v in vets %}
+                    <div class="list-item">
+                        <div>
+                            <span class="item-name">{{ v.nome }} <span class="item-highlight">({{ v.crmv }})</span></span>
+                            <span class="item-subtext">{{ v.especialidade or 'Geral' }} • Horários: {{ v.horarios_disponiveis or 'Nenhum' }}</span>
+                        </div>
+                        <form action="/deletar_veterinario/{{ v.id }}" method="POST" onsubmit="return confirm('Deseja remover este veterinário?');">
+                            <button type="submit" class="btn-delete-list">Excluir</button>
+                        </form>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="tutorModal" class="modal hidden">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>Novo Cliente (Tutor)</h3>
+                <button onclick="toggleModal('tutorModal', false)" class="close-modal">✕</button>
+            </div>
+            <form action="/cadastrar_tutor" method="POST" class="modal-form">
+                <div class="form-group">
+                    <label>Nome Completo</label>
+                    <input type="text" name="nome" required>
+                </div>
+                <div class="form-group">
+                    <label>CPF</label>
+                    <input type="text" name="cpf" placeholder="000.000.000-00" required>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Telefone</label>
+                        <input type="text" name="telefone">
+                    </div>
+                    <div class="form-group">
+                        <label>Email</label>
+                        <input type="email" name="email">
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label>Endereço Residencial</label>
+                    <input type="text" name="endereco" placeholder="Rua, número, bairro e cidade">
+                </div>
+                <button type="submit" class="btn btn-submit">Salvar Cliente</button>
+            </form>
+
+            <div class="modal-list-section">
+                <p class="list-title">Clientes Cadastrados</p>
+                <div class="list-container">
+                    {% for t in tutores %}
+                    <div class="list-item">
+                        <div>
+                            <span class="item-name">{{ t.nome }}</span>
+                            <span class="item-subtext">{{ t.endereco or 'Sem endereço informado' }}</span>
+                        </div>
+                        <form action="/deletar_tutor/{{ t.id }}" method="POST" onsubmit="return confirm('ATENÇÃO: Apagar este tutor removerá todos os seus animais e consultas agendadas. Confirmar?');">
+                            <button type="submit" class="btn-delete-list">Excluir</button>
+                        </form>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="animalModal" class="modal hidden">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>Novo Paciente (Animal)</h3>
+                <button onclick="toggleModal('animalModal', false)" class="close-modal">✕</button>
+            </div>
+            <form action="/cadastrar_animal" method="POST" class="modal-form">
+                <div class="form-group">
+                    <label>Tutor Responsável</label>
+                    <select name="tutor_id" required>
+                        {% for t in tutores %}
+                            <option value="{{ t.id }}">{{ t.nome }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Nome do Animal</label>
+                        <input type="text" name="nome" required>
+                    </div>
+                    <div class="form-group">
+                        <label>Espécie</label>
+                        <input type="text" name="especie" placeholder="Cão, Gato, Ave..." required>
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Raça</label>
+                        <input type="text" name="raca" placeholder="Ex: Labrador, SRD">
+                    </div>
+                    <div class="form-group">
+                        <label>Sexo</label>
+                        <select name="sexo">
+                            <option value="Macho">Macho</option>
+                            <option value="Fêmea">Fêmea</option>
+                            <option value="Não Definido">Não Definido</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Idade</label>
+                        <input type="text" name="idade" placeholder="Ex: 2 anos">
+                    </div>
+                    <div class="form-group">
+                        <label>Peso</label>
+                        <input type="text" name="peso" placeholder="Ex: 10kg">
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-submit">Salvar Paciente</button>
+            </form>
+
+            <div class="modal-list-section">
+                <p class="list-title">Pacientes Cadastrados</p>
+                <div class="list-container">
+                    {% for a in animais %}
+                    <div class="list-item">
+                        <div>
+                            <span class="item-name">{{ a.nome }} <span class="item-highlight">({{ a.especie }})</span></span>
+                            <span class="item-subtext">Raça: {{ a.raca or 'SRD' }} • Peso: {{ a.peso or '--' }}</span>
+                        </div>
+                        <form action="/deletar_animal/{{ a.id }}" method="POST" onsubmit="return confirm('Deseja remover este animal?');">
+                            <button type="submit" class="btn-delete-list">Excluir</button>
+                        </form>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="agendamentoModal" class="modal hidden">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>Novo Agendamento</h3>
+                <button onclick="toggleModal('agendamentoModal', false)" class="close-modal">✕</button>
+            </div>
+            
+            <form action="/agendar" method="POST" class="modal-form">
+                <div class="form-group">
+                    <label>Tutor / Cliente</label>
+                    <select name="tutor_id" id="modal-tutor" onchange="filtrarAnimaisPorTutor()">
+                        {% for t in tutores %}
+                            <option value="{{ t.id }}">{{ t.nome }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label>Paciente (Animal)</label>
+                    <select name="animal_id" id="modal-animal">
+                        {% for a in animais %}
+                            <option value="{{ a.id }}" data-tutor="{{ a.tutor_id }}">{{ a.nome }} ({{ a.especie }} - {{ a.raca or 'SRD' }})</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label>Veterinário Responsável</label>
+                    <select name="veterinario_id">
+                        {% for v in vets %}
+                            <option value="{{ v.id }}">{{ v.nome }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Data</label>
+                        <select name="data">
+                            {% for dia in semana_dias %}
+                                <option value="{{ dia.iso }}">{{ dia.label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>Horário</label>
+                        <input type="text" name="hora" placeholder="09:00" required>
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Tipo de Consulta</label>
+                        <input type="text" name="tipo" placeholder="Rotina, Emergência" required>
+                    </div>
+                    <div class="form-group">
+                        <label>Sala</label>
+                        <input type="text" name="sala" placeholder="Sala 02" required>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label>Marcador Visual</label>
+                    <select name="cor_badge">
+                        <option value="pink">Rosa (Crítico)</option>
+                        <option value="purple">Roxo (Retorno)</option>
+                        <option value="blue">Azul (Internação)</option>
+                        <option value="yellow">Amarelo (Geral)</option>
+                    </select>
+                </div>
+
+                <button type="submit" class="btn btn-submit">Confirmar Agendamento</button>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            const datePicker = document.getElementById('date-picker');
+            if (datePicker) {
+                datePicker.addEventListener('change', function(e) {
+                    window.location.href = '/?data=' + e.target.value;
+                });
+            }
+
+            const searchInput = document.getElementById('search-input');
+            if (searchInput) {
+                searchInput.addEventListener('input', function(e) {
+                    const termo = e.target.value.toLowerCase().trim();
+                    document.querySelectorAll('.appointment-card').forEach(card => {
+                        const meta = card.getAttribute('data-info');
+                        if (meta && meta.includes(termo)) {
+                            card.style.opacity = '1';
+                            card.style.transform = 'scale(1)';
+                            card.style.pointerEvents = 'auto';
+                        } else {
+                            card.style.opacity = '0.15';
+                            card.style.transform = 'scale(0.95)';
+                            card.style.pointerEvents = 'none';
+                        }
+                    });
+                });
+            }
+        });
+
+        function toggleModal(modalId, show) {
+            const modal = document.getElementById(modalId);
+            if (modal) {
+                if (show) {
+                    modal.classList.remove('hidden');
+                    if(modalId === 'agendamentoModal') filtrarAnimaisPorTutor();
+                } else {
+                    modal.classList.add('hidden');
+                }
+            }
+        }
+
+        function filtrarAnimaisPorTutor() {
+            const modalTutor = document.getElementById('modal-tutor');
+            const selectAnimal = document.getElementById('modal-animal');
+            
+            if (!modalTutor || !selectAnimal) return;
+
+            const tutorId = modalTutor.value;
+            const opcoes = selectAnimal.querySelectorAll('option');
+            let primeiro = null;
+
+            opcoes.forEach(opt => {
+                if (opt.getAttribute('data-tutor') === tutorId) {
+                    opt.style.display = 'block';
+                    if (!primeiro) primeiro = opt.value;
+                } else {
+                    opt.style.display = 'none';
+                }
+            });
+            selectAnimal.value = primeiro;
+        }
+    </script>
+</body>
+</html>
